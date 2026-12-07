@@ -269,24 +269,25 @@ async function viewSet(id) {
   let withNew = includeNew(set.id);
   const countAt = (t) => cards.filter((c) => inRound(c, t, withNew)).length;
 
+  const learned = cards.length ? Math.round(cards.reduce((a, c) => a + (c.score ?? 0), 0) / cards.length) : 0;
   app.innerHTML = `
-    <a href="#/" class="small">‹ Sets</a>
-    <div class="row between" style="margin:6px 0 4px"><h1 id="title">${esc(set.name)}</h1>
-      <div class="row"><a class="btn" href="#/add/${set.id}">+ Add</a><button class="icon" id="more" aria-label="More">•••</button></div></div>
-    ${distHTML(cards.map((c) => c.score), true)}
+    <div class="row between"><a href="#/" class="small">‹ Sets</a><button class="icon ghost" id="more" aria-label="More">•••</button></div>
+    <h1 id="title" style="margin-top:8px">${esc(set.name)}</h1>
+    <div class="muted small">${fmt(cards.length)} cards · ${learned}% learned</div>
+    <div style="margin:14px 0 18px">${distHTML(cards.map((c) => c.score))}</div>
 
-    <div class="panel stack" style="margin-top:16px">
-      ${active ? `<a class="btn primary wide" href="#/study/${set.id}">Continue <span class="num" style="opacity:.75">${fmt(set.round_index + 1)} / ${fmt(n)}</span></a>
-        <details id="newround"><summary class="small muted" style="cursor:pointer">New round</summary><div class="stack" style="margin-top:10px" id="rc"></div></details>`
-      : `<div id="rc" class="stack"></div>`}
-    </div>
+    ${active ? `<a class="btn primary wide" href="#/study/${set.id}">Continue · <span class="num">${fmt(set.round_index + 1)} / ${fmt(n)}</span></a>
+      <button class="link" id="nr">New round</button>
+      <div class="panel stack" id="rc" hidden style="margin-top:8px"></div>`
+    : `<div class="panel stack" id="rc"></div>`}
 
-    <div class="row" style="margin-top:22px;flex-wrap:nowrap">
-      <input type="search" id="q" placeholder="Search">
-      <select id="sort" style="width:auto"><option value="pos">Order</option><option value="low">Lowest</option>
+    <div class="listbar">
+      <input type="search" id="q" placeholder="Search ${fmt(cards.length)} cards">
+      <select id="sort"><option value="pos">Order</option><option value="low">Lowest</option>
         <option value="high">Highest</option><option value="az">A–Z</option></select>
     </div>
     <div class="cardlist" id="list"></div>`;
+  if (active) $('#nr').onclick = () => { $('#rc').hidden = !$('#rc').hidden; };
 
   // round controls
   const rc = $('#rc');
@@ -316,22 +317,27 @@ async function viewSet(id) {
     if (sort === 'low') list.sort((a, b) => (a.score ?? -1) - (b.score ?? -1));
     if (sort === 'high') list.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
     if (sort === 'az') list.sort((a, b) => a.term.localeCompare(b.term));
+    // Term + colored dot + score; tap a row to see its definition.
     $('#list').innerHTML = list.map((c) => `
       <div class="cl-row" data-id="${c.id}">
-        <div class="term">${esc(c.term)}</div><div class="def">${esc(c.definition)}</div>
-        <span class="pill"><span class="dot ${bucket(c.score)}"></span>${c.score == null ? 'Unlearned' : pct(c.score)}</span>
+        <span class="dot ${bucket(c.score)}"></span><span class="term">${esc(c.term)}</span>
+        <span class="score num">${c.score == null ? '—' : Math.round(c.score)}</span>
+        <div class="def" hidden>${esc(c.definition)}</div>
       </div>`).join('') || '<p class="muted small pad">No matches.</p>';
   };
+  $('#list').onclick = (e) => { const r = e.target.closest('.cl-row'); if (r) $('.def', r).hidden = !$('.def', r).hidden; };
   renderList();
   $('#q').oninput = renderList;
   $('#sort').onchange = renderList;
   // more menu
   $('#more').onclick = () => openDialog(`<div class="stack"><h2>${esc(set.name)}</h2>
+      <a class="btn" href="#/add/${set.id}" id="add">Add cards</a>
       <button id="ren">Rename</button>
       <button id="rst">Reset all to unlearned</button>
       <button id="del" class="danger">Delete set</button>
       <button id="cls">Close</button></div>`, (d) => {
     $('#cls', d).onclick = () => d.close();
+    $('#add', d).onclick = () => d.close();
     $('#ren', d).onclick = async () => {
       const name = prompt('Set name', set.name)?.trim();
       if (!name) return;
@@ -390,10 +396,7 @@ async function viewStudy(id) {
   // Tiles: how many times each arrow was pressed this round (not the cards' scores).
   function renderTally(bump) {
     $('#tally').innerHTML = DIRS.map((d) => `
-      <div class="tile t-${d} ${d === bump ? 'bump' : ''}">
-        <span class="t-n">${fmt(S.history.counts[d])}</span>
-        <span class="t-l">${ARROW[d]} ${TARGET[d]}%</span>
-      </div>`).join('');
+      <div class="tile t-${d} ${d === bump ? 'bump' : ''}" title="${ARROW[d]} ${TARGET[d]}%">${fmt(S.history.counts[d])}</div>`).join('');
   }
 
   const fontSize = (text, isTerm) => (text.length > 400 ? 15 : text.length > 200 ? 17 : text.length > 80 ? 20 : isTerm ? 32 : 24);

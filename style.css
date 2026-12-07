@@ -128,6 +128,11 @@ body.studying main { max-width: 900px; height: 100dvh; display: flex; flex-direc
 .scene.fly-left { transform: translateX(-110%) rotate(-6deg); opacity: 0; }
 .scene.fly-up { transform: translateY(-110%); opacity: 0; }
 .scene.fly-down { transform: translateY(110%); opacity: 0; }
+.scene .face { transition: box-shadow .15s; }
+.scene[data-dir=left] .face { box-shadow: inset 0 0 0 3px #f87171, 0 4px 20px rgba(17,24,39,.05); }
+.scene[data-dir=down] .face { box-shadow: inset 0 0 0 3px #bfdbfe, 0 4px 20px rgba(17,24,39,.05); }
+.scene[data-dir=up] .face { box-shadow: inset 0 0 0 3px #93c5fd, 0 4px 20px rgba(17,24,39,.05); }
+.scene[data-dir=right] .face { box-shadow: inset 0 0 0 3px #2563eb, 0 4px 20px rgba(17,24,39,.05); }
 .card3d { position: absolute; inset: 0; transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
   transition: transform .42s cubic-bezier(.3,.7,.3,1); cursor: pointer; }
 .face, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 22px;

@@ -368,6 +368,20 @@ async function viewSet(id) {
 }
 
 /* ---------- study ---------- */
+// Haptic tap: Android via vibrate(); iPhone (iOS 18+) by toggling a hidden switch, which Safari answers with a tick.
+let hapticLabel = null;
+function haptic() {
+  if (navigator.vibrate) { navigator.vibrate(10); return; }
+  if (!hapticLabel) {
+    hapticLabel = document.createElement('label');
+    hapticLabel.setAttribute('aria-hidden', 'true');
+    hapticLabel.style.cssText = 'position:fixed;left:-100px;top:0;opacity:0;pointer-events:none';
+    hapticLabel.innerHTML = '<input type="checkbox" switch tabindex="-1">';
+    document.body.append(hapticLabel);
+  }
+  hapticLabel.click();
+}
+const swipeDir = (dx, dy) => (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
 const showResults = () => localStorage.getItem('showResults') !== '0';
 
 async function viewStudy(id) {
@@ -482,6 +496,7 @@ async function viewStudy(id) {
 
   function answer(dir) {
     finishAnim();
+    haptic();
     skipMissing();
     if (S.index >= S.order.length) return;
     const cardId = S.order[S.index];
@@ -597,6 +612,9 @@ async function viewStudy(id) {
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
     start.scene.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 25}deg)`;
+    // Tint the card with the answer it will give once the drag is far enough.
+    const dir = Math.max(Math.abs(dx), Math.abs(dy)) >= 30 ? swipeDir(dx, dy) : '';
+    if (dir !== (start.scene.dataset.dir || '')) start.scene.dataset.dir = dir;
   });
   const end = (e, cancelled) => {
     if (!start) return;
@@ -606,10 +624,11 @@ async function viewStudy(id) {
     start = null;
     scene.style.transition = '';
     scene.style.transform = '';
+    delete scene.dataset.dir;
     if (cancelled || dist < 8) { if (!cancelled) flip(); return; }
     // Swipe: a 30px drag, or a quick 12px flick.
     if (dist < (quick ? 12 : 30)) return;
-    answer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+    answer(swipeDir(dx, dy));
   };
   stage.addEventListener('pointerup', (e) => end(e, false));
   stage.addEventListener('pointercancel', (e) => end(e, true));

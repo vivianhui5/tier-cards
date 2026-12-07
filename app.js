@@ -368,18 +368,20 @@ async function viewSet(id) {
 }
 
 /* ---------- study ---------- */
-// Haptic tap: Android via vibrate(); iPhone (iOS 18+) by toggling a hidden switch, which Safari answers with a tick.
-let hapticLabel = null;
+// Haptic tap. Android: vibrate(). iPhone (iOS 18+): Safari has no vibrate, but toggling a
+// <input switch> gives a system tick, so click a throwaway hidden one. Must run inside a touch/click event.
 function haptic() {
   if (navigator.vibrate) { navigator.vibrate(10); return; }
-  if (!hapticLabel) {
-    hapticLabel = document.createElement('label');
-    hapticLabel.setAttribute('aria-hidden', 'true');
-    hapticLabel.style.cssText = 'position:fixed;left:-100px;top:0;opacity:0;pointer-events:none';
-    hapticLabel.innerHTML = '<input type="checkbox" switch tabindex="-1">';
-    document.body.append(hapticLabel);
-  }
-  hapticLabel.click();
+  const label = document.createElement('label');
+  label.ariaHidden = 'true';
+  label.style.display = 'none';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.setAttribute('switch', '');
+  label.append(input);
+  document.head.append(label);
+  label.click();
+  label.remove();
 }
 const swipeDir = (dx, dy) => (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
 const showResults = () => localStorage.getItem('showResults') !== '0';
@@ -496,7 +498,6 @@ async function viewStudy(id) {
 
   function answer(dir) {
     finishAnim();
-    haptic();
     skipMissing();
     if (S.index >= S.order.length) return;
     const cardId = S.order[S.index];
@@ -628,8 +629,13 @@ async function viewStudy(id) {
     if (cancelled || dist < 8) { if (!cancelled) flip(); return; }
     // Swipe: a 30px drag, or a quick 12px flick.
     if (dist < (quick ? 12 : 30)) return;
+    hapticDue = true;
     answer(swipeDir(dx, dy));
   };
+  // iOS only lets the switch trick tick from touchend/click, which arrive just after pointerup.
+  let hapticDue = false;
+  stage.addEventListener('touchend', () => { if (hapticDue) { hapticDue = false; haptic(); } });
+  stage.addEventListener('click', () => { if (hapticDue) { hapticDue = false; haptic(); } });
   stage.addEventListener('pointerup', (e) => end(e, false));
   stage.addEventListener('pointercancel', (e) => end(e, true));
 

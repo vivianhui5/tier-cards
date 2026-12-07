@@ -43,7 +43,8 @@ function distHTML(scores, legend = false) {
   const bar = `<div class="dist">${[...BUCKETS].reverse()
     .map(([k]) => `<span class="${k}" style="width:${(counts[k] / n) * 100}%"></span>`).join('')}</div>`;
   if (!legend) return bar;
-  return bar + `<div class="legend">${BUCKETS.map(([k, l]) => `<span><i class="${k}"></i>${l}: ${fmt(counts[k])}</span>`).join('')}</div>`;
+  return bar + `<div class="legend">${BUCKETS.filter(([k]) => counts[k])
+    .map(([k, l]) => `<span><i class="${k}"></i>${l} <span class="num" style="color:var(--text)">${fmt(counts[k])}</span></span>`).join('')}</div>`;
 }
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -152,24 +153,19 @@ async function viewHome(user) {
   const bySet = new Map();
   scores.forEach(({ set_id, score }) => { if (!bySet.has(set_id)) bySet.set(set_id, []); bySet.get(set_id).push(score); });
   app.innerHTML = `
-    ${db.demo ? '<div class="banner">Demo mode: data is saved only in this browser. Add your Supabase keys to config.js to sync across devices.</div>' : ''}
-    <div class="row between"><h1>Your sets</h1><a class="btn primary" href="#/new">+ New set</a></div>
+    ${db.demo ? '<div class="banner">Demo · saved in this browser only</div>' : ''}
+    <div class="row between"><h1>Sets</h1><a class="btn primary" href="#/new">+ New</a></div>
     ${sets.length ? sets.map((s) => {
       const sc = bySet.get(s.id) || [];
       const n = s.round_order?.length || 0;
-      const round = !n ? `<div class="small muted">No round in progress</div>`
-        : s.round_index >= n ? `<div class="small muted">Last round finished · ${fmt(n)} cards</div>`
-        : `<div class="round">
-            <div class="row between small"><span>Current round <span class="muted">· cards ≤ ${s.round_threshold}%</span></span>
-              <span class="num">${fmt(s.round_index + 1)} / ${fmt(n)}</span></div>
-            <div class="progbar"><div style="width:${(s.round_index / n) * 100}%"></div></div></div>`;
+      const round = n && s.round_index < n ? `<div class="round">
+            <div class="row between small"><span class="muted">Round</span><span class="num">${fmt(s.round_index + 1)} / ${fmt(n)}</span></div>
+            <div class="progbar"><div style="width:${(s.round_index / n) * 100}%"></div></div></div>` : '';
       return `<a class="panel setcard" href="#/set/${s.id}">
-        <div class="row between"><span class="setname">${esc(s.name)}</span><span class="small muted">${fmt(sc.length)} cards</span></div>
-        ${round}
-        <div class="small muted" style="margin-top:12px">All cards</div>${distHTML(sc, true)}</a>`;
-    }).join('') : `<div class="panel" style="margin-top:12px"><h2>Create your first set</h2>
-      <p class="muted small">Paste terms from Quizlet or a spreadsheet, or upload a CSV.</p><a class="btn primary" href="#/new">+ New set</a></div>`}
-    <p class="small muted" style="margin-top:28px">${db.demo ? 'Demo mode' : '<a href="#" id="out">Lock</a>'}</p>`;
+        <div class="row between"><span class="setname">${esc(s.name)}</span><span class="small muted num">${fmt(sc.length)}</span></div>
+        ${distHTML(sc)}${round}</a>`;
+    }).join('') : `<p class="muted pad">No sets yet.</p>`}
+    <p class="small muted" style="margin-top:28px">${db.demo ? '' : '<a href="#" id="out">Lock</a>'}</p>`;
   $('#out') && ($('#out').onclick = async (e) => { e.preventDefault(); await db.signOut(); route(); });
 }
 
@@ -213,37 +209,36 @@ export function parseCards(text, { header = false, swap = false } = {}) {
 async function viewImport(setId) {
   const set = setId ? await db.getSet(setId) : null;
   app.innerHTML = `
-    <a href="${set ? `#/set/${set.id}` : '#/'}" class="small">‹ ${set ? esc(set.name) : 'Your sets'}</a>
+    <a href="${set ? `#/set/${set.id}` : '#/'}" class="small">‹ ${set ? esc(set.name) : 'Sets'}</a>
     <h1 style="margin:6px 0 14px">${set ? 'Add cards' : 'New set'}</h1>
     <div class="stack">
-      ${set ? '' : '<input type="text" id="name" placeholder="Set name, like GRE vocab" required>'}
-      <p class="small muted" style="margin-bottom:0">One card per line: term, then a tab or comma, then the definition. Quizlet's export (tab between term and definition) works as is.</p>
-      <textarea id="txt" placeholder="ubiquitous\tpresent everywhere&#10;laconic,using very few words"></textarea>
+      ${set ? '' : '<input type="text" id="name" placeholder="Name" required>'}
+      <textarea id="txt" placeholder="term,definition&#10;term,definition"></textarea>
       <div class="row">
-        <label class="btn">Upload CSV / TXT<input type="file" id="file" accept=".csv,.tsv,.txt,text/*" hidden></label>
-        <label class="check"><input type="checkbox" id="hdr"> First row is a header</label>
-        <label class="check"><input type="checkbox" id="swap"> Swap term and definition</label>
+        <label class="btn">Upload<input type="file" id="file" accept=".csv,.tsv,.txt,text/*" hidden></label>
+        <label class="check"><input type="checkbox" id="hdr"> Header row</label>
+        <label class="check"><input type="checkbox" id="swap"> Swap sides</label>
       </div>
       <div id="prev"></div>
-      <div class="row"><button class="primary" id="go">${set ? 'Add cards' : 'Create set'}</button><span id="msg" class="small"></span></div>
+      <div class="row"><button class="primary" id="go">${set ? 'Add' : 'Create'}</button><span id="msg" class="small"></span></div>
     </div>`;
   const txt = $('#txt'), msg = $('#msg');
   const opts = () => ({ header: $('#hdr').checked, swap: $('#swap').checked });
   const preview = () => {
     const { cards, skipped } = parseCards(txt.value, opts());
     $('#prev').innerHTML = !txt.value.trim() ? '' : `
-      <p class="small"><strong>${fmt(cards.length)} cards found</strong>${skipped ? ` · <span class="err">${skipped} lines skipped (no tab or comma)</span>` : ''}</p>
+      <p class="small"><strong>${fmt(cards.length)} cards</strong>${skipped ? ` · <span class="err">${skipped} skipped</span>` : ''}</p>
       <table class="preview">${cards.slice(0, 5).map((c) => `<tr><td>${esc(c.term)}</td><td class="muted">${esc(c.definition)}</td></tr>`).join('')}</table>
-      ${cards.length > 5 ? `<p class="small muted">…and ${fmt(cards.length - 5)} more</p>` : ''}`;
+`;
   };
   txt.oninput = preview; $('#hdr').onchange = preview; $('#swap').onchange = preview;
   $('#file').onchange = async (e) => { const f = e.target.files[0]; if (f) { txt.value = await f.text(); preview(); } };
   $('#go').onclick = async () => {
     const name = set ? null : $('#name').value.trim();
     const { cards } = parseCards(txt.value, opts());
-    if (!set && !name) { msg.className = 'err'; msg.textContent = 'Give the set a name first.'; return; }
-    if (!cards.length) { msg.className = 'err'; msg.textContent = 'Paste or upload some cards first.'; return; }
-    $('#go').disabled = true; msg.className = 'small muted'; msg.textContent = `Saving ${fmt(cards.length)} cards…`;
+    if (!set && !name) { msg.className = 'err'; msg.textContent = 'Add a name.'; return; }
+    if (!cards.length) { msg.className = 'err'; msg.textContent = 'No cards yet.'; return; }
+    $('#go').disabled = true; msg.className = 'small muted'; msg.textContent = 'Saving…';
     try {
       const target = set || (await db.createSet(name));
       await db.addCards(target.id, cards);
@@ -275,45 +270,41 @@ async function viewSet(id) {
   const countAt = (t) => cards.filter((c) => inRound(c, t, withNew)).length;
 
   app.innerHTML = `
-    <a href="#/" class="small">‹ Your sets</a>
+    <a href="#/" class="small">‹ Sets</a>
     <div class="row between" style="margin:6px 0 4px"><h1 id="title">${esc(set.name)}</h1>
-      <div class="row"><a class="btn" href="#/add/${set.id}">+ Add cards</a><button class="icon" id="more" aria-label="More">•••</button></div></div>
-    <p class="small muted" style="margin:0">${fmt(cards.length)} cards</p>
+      <div class="row"><a class="btn" href="#/add/${set.id}">+ Add</a><button class="icon" id="more" aria-label="More">•••</button></div></div>
     ${distHTML(cards.map((c) => c.score), true)}
 
     <div class="panel stack" style="margin-top:16px">
-      ${active ? `<div class="row between"><div><strong>Round in progress</strong>
-          <div class="small muted">Card ${fmt(set.round_index + 1)} of ${fmt(n)} · cards at or below ${set.round_threshold}%</div></div>
-          <a class="btn primary" href="#/study/${set.id}">Continue</a></div>
-        <details id="newround"><summary class="small muted" style="cursor:pointer">Start a new round instead</summary><div class="stack" style="margin-top:10px" id="rc"></div></details>`
+      ${active ? `<a class="btn primary wide" href="#/study/${set.id}">Continue <span class="num" style="opacity:.75">${fmt(set.round_index + 1)} / ${fmt(n)}</span></a>
+        <details id="newround"><summary class="small muted" style="cursor:pointer">New round</summary><div class="stack" style="margin-top:10px" id="rc"></div></details>`
       : `<div id="rc" class="stack"></div>`}
     </div>
 
-    <div class="row" style="margin-top:22px">
-      <h2 class="grow" style="margin:0">Cards</h2>
-      <select id="sort" style="width:auto"><option value="pos">Original order</option><option value="low">Lowest score first</option>
-        <option value="high">Highest score first</option><option value="az">A–Z</option></select>
+    <div class="row" style="margin-top:22px;flex-wrap:nowrap">
+      <input type="search" id="q" placeholder="Search">
+      <select id="sort" style="width:auto"><option value="pos">Order</option><option value="low">Lowest</option>
+        <option value="high">Highest</option><option value="az">A–Z</option></select>
     </div>
-    <input type="search" id="q" placeholder="Search cards" style="margin-top:8px">
     <div class="cardlist" id="list"></div>`;
 
   // round controls
   const rc = $('#rc');
   rc.innerHTML = `
-    <div class="row between"><strong>Study cards at or below <span id="tv">${threshold}</span>%</strong><span class="small muted" id="tc"></span></div>
+    <div class="row between"><span>Up to <strong><span id="tv">${threshold}</span>%</strong></span><span class="small muted num" id="tc"></span></div>
     <input type="range" id="t" min="0" max="100" step="5" value="${threshold}">
-    <label class="check"><input type="checkbox" id="nw" ${withNew ? 'checked' : ''}> Include unlearned cards</label>
-    <div class="row between"><label class="check"><input type="checkbox" id="sh" checked> Shuffle</label>
-      <button class="primary" id="start">Start flashcards</button></div>
+    <div class="row between"><div class="row" style="gap:14px"><label class="check"><input type="checkbox" id="nw" ${withNew ? 'checked' : ''}> Unlearned</label>
+      <label class="check"><input type="checkbox" id="sh" checked> Shuffle</label></div>
+      <button class="primary" id="start">Start</button></div>
     <p id="rmsg" class="err" hidden></p>`;
-  const upd = () => { $('#tv').textContent = threshold; $('#tc').textContent = `${fmt(countAt(threshold))} cards`; };
+  const upd = () => { $('#tv').textContent = threshold; $('#tc').textContent = fmt(countAt(threshold)); };
   upd();
   $('#t').oninput = (e) => { threshold = Number(e.target.value); upd(); };
   $('#nw').onchange = (e) => { withNew = e.target.checked; localStorage.setItem(`includeNew-${set.id}`, withNew ? '1' : '0'); upd(); };
   $('#start').onclick = async () => {
-    if (active && !confirm('Start a new round? Your place in the current round will be lost (scores are kept).')) return;
+    if (active && !confirm('Replace the current round?')) return;
     if (!(await startRound(set, cards, threshold, $('#sh').checked, withNew))) {
-      $('#rmsg').hidden = false; $('#rmsg').textContent = 'No cards match. Raise the score or include unlearned cards.';
+      $('#rmsg').hidden = false; $('#rmsg').textContent = 'No cards match.';
     }
   };
 
@@ -329,45 +320,15 @@ async function viewSet(id) {
       <div class="cl-row" data-id="${c.id}">
         <div class="term">${esc(c.term)}</div><div class="def">${esc(c.definition)}</div>
         <span class="pill"><span class="dot ${bucket(c.score)}"></span>${c.score == null ? 'Unlearned' : pct(c.score)}</span>
-        <div class="acts"><button data-a="edit" title="Edit">Edit</button><button data-a="reset" title="Reset to unlearned">Reset</button><button data-a="del" title="Delete">✕</button></div>
-      </div>`).join('') || '<p class="muted small pad">No cards match.</p>';
+      </div>`).join('') || '<p class="muted small pad">No matches.</p>';
   };
   renderList();
   $('#q').oninput = renderList;
   $('#sort').onchange = renderList;
-  $('#list').onclick = async (e) => {
-    const a = e.target.closest('button')?.dataset.a;
-    if (!a) return;
-    const card = cards.find((c) => c.id === Number(e.target.closest('.cl-row').dataset.id));
-    if (a === 'del') {
-      if (!confirm(`Delete “${card.term}”?`)) return;
-      await db.deleteCard(card.id);
-      cards.splice(cards.indexOf(card), 1);
-      renderList();
-    } else if (a === 'reset') {
-      await db.updateCard(card.id, { score: null });
-      card.score = null;
-      renderList();
-    } else if (a === 'edit') {
-      openDialog(`<form method="dialog" class="stack"><h2>Edit card</h2>
-        <label class="small muted">Term</label><textarea name="t">${esc(card.term)}</textarea>
-        <label class="small muted">Definition</label><textarea name="d">${esc(card.definition)}</textarea>
-        <div class="row"><button class="primary" value="save">Save</button><button value="cancel">Cancel</button></div></form>`, (d) => {
-        $('form', d).onsubmit = async (ev) => {
-          if (ev.submitter?.value !== 'save') return;
-          card.term = $('[name=t]', d).value.trim();
-          card.definition = $('[name=d]', d).value.trim();
-          await db.updateCard(card.id, { term: card.term, definition: card.definition });
-          renderList();
-        };
-      });
-    }
-  };
-
   // more menu
   $('#more').onclick = () => openDialog(`<div class="stack"><h2>${esc(set.name)}</h2>
-      <button id="ren">Rename set</button>
-      <button id="rst">Reset all cards to unlearned</button>
+      <button id="ren">Rename</button>
+      <button id="rst">Reset all to unlearned</button>
       <button id="del" class="danger">Delete set</button>
       <button id="cls">Close</button></div>`, (d) => {
     $('#cls', d).onclick = () => d.close();
@@ -378,12 +339,12 @@ async function viewSet(id) {
       d.close(); route();
     };
     $('#rst', d).onclick = async () => {
-      if (!confirm(`Reset all ${fmt(cards.length)} cards back to unlearned?`)) return;
+      if (!confirm('Reset all cards to unlearned?')) return;
       await db.resetScores(set.id);
       d.close(); route();
     };
     $('#del', d).onclick = async () => {
-      if (!confirm(`Delete “${set.name}” and all ${fmt(cards.length)} cards? This can't be undone.`)) return;
+      if (!confirm(`Delete “${set.name}”? This can't be undone.`)) return;
       await db.deleteSet(set.id);
       d.close(); location.hash = '#/';
     };
@@ -411,11 +372,7 @@ async function viewStudy(id) {
     <div class="progbar"><div id="pb"></div></div>
     <div class="tally" id="tally"></div>
     <div class="stage" id="stage"></div>
-    <div class="study-bottom">
-      <button id="undo">↶ Undo</button>
-      <div class="keys"><span class="kb"><kbd>→</kbd>knew <kbd>↑</kbd>barely <kbd>↓</kbd>mostly not <kbd>←</kbd>didn't <kbd>space</kbd>flip</span>
-        <span class="touch">Tap to flip · swipe → ↑ ↓ ←</span></div>
-    </div>
+    <div class="study-bottom"><button id="undo">↶ Undo</button></div>
     <div class="flash" id="flash"></div>`;
   const stage = $('#stage');
 
@@ -440,8 +397,7 @@ async function viewStudy(id) {
   }
 
   const fontSize = (text, isTerm) => (text.length > 400 ? 15 : text.length > 200 ? 17 : text.length > 80 ? 20 : isTerm ? 32 : 24);
-  const faceHTML = (label, text, isTerm) =>
-    `<div class="side">${label}</div><div class="text" style="font-size:${fontSize(text, isTerm)}px">${esc(text)}</div>`;
+  const faceHTML = (text, isTerm) => `<div class="text" style="font-size:${fontSize(text, isTerm)}px">${esc(text)}</div>`;
   const setRotation = (animate) => {
     const card = $('#card');
     if (!card) return;
@@ -454,18 +410,18 @@ async function viewStudy(id) {
     skipMissing();
     const n = S.order.length;
     $('#prog').innerHTML = S.index < n
-      ? `${fmt(S.index + 1)} / ${fmt(n)}<small>≤ ${S.set.round_threshold}%</small>`
-      : `${fmt(n)} / ${fmt(n)}<small>done</small>`;
+      ? `${fmt(S.index + 1)} / ${fmt(n)}`
+      : `${fmt(n)} / ${fmt(n)}`;
     $('#pb').style.width = `${(S.index / n) * 100}%`;
     if (S.index >= n) {
       const scores = S.order.filter((i) => S.byId.has(i)).map((i) => S.byId.get(i).score);
       stage.innerHTML = `<div class="card summary">
-        <h1>Round complete</h1><p class="muted" style="margin:0">${fmt(scores.length)} cards studied</p>
-        <div style="width:100%;max-width:420px">${distHTML(scores, true)}</div>
-        <div class="row" style="justify-content:center"><a class="btn" href="#/set/${id}">Back to set</a>
-        <button class="primary" id="again">New round (≤ ${S.set.round_threshold}%)</button></div></div>`;
+        <h1>Done</h1>
+        <div style="width:100%;max-width:420px">${distHTML(scores)}</div>
+        <div class="row" style="justify-content:center"><a class="btn" href="#/set/${id}">Back</a>
+        <button class="primary" id="again">Again</button></div></div>`;
       $('#again').onclick = async () => {
-        if (!(await startRound(S.set, [...S.byId.values()], S.set.round_threshold, true, includeNew(S.set.id)))) flash('No cards left at that score');
+        if (!(await startRound(S.set, [...S.byId.values()], S.set.round_threshold, true, includeNew(S.set.id)))) flash('No cards match');
         else route();
       };
       return;
@@ -474,8 +430,8 @@ async function viewStudy(id) {
     const termFirst = S.front === 'term';
     S.deg = S.flipped ? 180 : 0;
     stage.innerHTML = `<div class="scene ${enter ? 'enter' : ''}" id="scene"><div class="card3d" id="card">
-      <div class="face front">${termFirst ? faceHTML('Term', c.term, true) : faceHTML('Definition', c.definition, false)}</div>
-      <div class="face back">${termFirst ? faceHTML('Definition', c.definition, false) : faceHTML('Term', c.term, true)}</div>
+      <div class="face front">${termFirst ? faceHTML(c.term, true) : faceHTML(c.definition, false)}</div>
+      <div class="face back">${termFirst ? faceHTML(c.definition, false) : faceHTML(c.term, true)}</div>
     </div></div>`;
     setRotation(false);
   }
@@ -504,7 +460,6 @@ async function viewStudy(id) {
     const kind = after > before ? 'up' : after < before ? 'down' : 'same';
     const arrow = { up: '↑', down: '↓', same: '→' }[kind];
     return [kind, `
-      <div class="side">${LABEL[dir]}</div>
       <div class="r-body">
         <div class="r-score">${after}%</div>
         <div class="r-change">${arrow} from ${prev == null ? 'Unlearned' : before + '%'}</div>
@@ -532,7 +487,7 @@ async function viewStudy(id) {
 
     const card = $('#card'), scene = $('#scene');
     if (!showResults() || !card) {
-      flash(`${LABEL[dir]} · ${pct(next)}`);
+      flash(pct(next));
       render(true);
       return;
     }
@@ -564,7 +519,7 @@ async function viewStudy(id) {
     S.flipped = false;
     const idx = S.index, hist = structuredClone(S.history);
     save(() => db.answer(id, cardId, prev, idx, hist));
-    flash(`Undone · back to ${prev == null ? 'Unlearned' : pct(prev)}`);
+    flash('Undone');
     render(true);
   }
 
@@ -576,18 +531,15 @@ async function viewStudy(id) {
     S.flipped = false;
     const order = S.order.slice();
     save(() => db.updateSet(id, { round_order: order }));
-    flash(`Shuffled ${fmt(rest.length)} remaining cards`);
+    flash('Shuffled');
     render(true);
   }
 
   function settings() {
     finishAnim();
     openDialog(`<div class="stack"><h2>Settings</h2>
-      <label class="check"><input type="checkbox" id="defFirst" ${S.front === 'definition' ? 'checked' : ''}> Show definition first</label>
-      <label class="check"><input type="checkbox" id="showRes" ${showResults() ? 'checked' : ''}> Show the score after each card</label>
-      <p class="small muted">Keys: → knew it (100%), ↑ barely knew (75%), ↓ mostly didn't (50%), ← didn't know (0%).
-        An unlearned card jumps straight to that score; after that, the new score is the average of the old score and that number.
-        Space or tap flips. Z or Backspace undoes. On a phone, swipe in the same directions.</p>
+      <label class="check"><input type="checkbox" id="defFirst" ${S.front === 'definition' ? 'checked' : ''}> Definition first</label>
+      <label class="check"><input type="checkbox" id="showRes" ${showResults() ? 'checked' : ''}> Show score after each card</label>
       <button id="cls">Done</button></div>`, (d) => {
       $('#defFirst', d).onchange = (e) => {
         S.front = e.target.checked ? 'definition' : 'term';

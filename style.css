@@ -39,6 +39,7 @@ button.primary, .btn.primary { background: var(--blue); color: #fff; border-colo
 button.primary:hover, .btn.primary:hover { background: var(--blue-dark); }
 button.danger { color: var(--danger); }
 button.icon { padding: 7px 10px; }
+.btn.wide { width: 100%; justify-content: center; padding: 11px; font-size: 15px; }
 input[type=text], input[type=email], input[type=password], input[type=search], textarea, select {
   font: inherit; font-size: 16px; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 12px; width: 100%; outline: none;
@@ -53,7 +54,7 @@ label.check { display: inline-flex; gap: 6px; align-items: center; font-size: 14
 .setcard { display: block; color: inherit; margin-top: 12px; transition: border-color .15s, box-shadow .15s; }
 .setcard:hover { border-color: #c9d6ee; box-shadow: 0 2px 10px rgba(37,99,235,.06); }
 .setname { font-size: 16px; font-weight: 500; }
-.setcard .round { margin-top: 10px; padding: 10px 12px; background: var(--soft); border-radius: var(--radius); }
+.setcard .round { margin-top: 12px; padding: 10px 12px; background: var(--soft); border-radius: var(--radius); }
 .setcard .round .progbar { margin-top: 8px; background: #dde6f6; }
 .banner { background: var(--blue-soft); color: var(--blue-dark); border-radius: var(--radius); padding: 8px 12px; font-size: 13px; margin-bottom: 14px; }
 .err { color: var(--danger); font-size: 14px; }
@@ -67,18 +68,15 @@ label.check { display: inline-flex; gap: 6px; align-items: center; font-size: 14
 .b2 { background: var(--b2); } .b3 { background: var(--b3); } .b4 { background: var(--b4); }
 
 .cardlist { margin-top: 10px; border-top: 1px solid var(--border); }
-.cl-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) auto auto; gap: 12px;
+.cl-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.4fr) auto; gap: 12px;
   align-items: start; padding: 11px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .cl-row .term { font-weight: 500; overflow-wrap: anywhere; }
 .cl-row .def { color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; }
-.cl-row .acts { display: flex; gap: 2px; }
-.cl-row .acts button { border: none; padding: 2px 6px; color: var(--muted); background: none; font-size: 13px; }
-.cl-row .acts button:hover { color: var(--blue); }
 .pill { white-space: nowrap; font-size: 12px; padding: 1px 9px; border-radius: 99px; text-align: center;
   font-variant-numeric: tabular-nums; background: var(--soft); color: var(--text); }
 @media (max-width: 560px) {
-  .cl-row { grid-template-columns: minmax(0,1fr) auto auto; }
-  .cl-row .def { grid-column: 1 / 2; grid-row: 2; }
+  .cl-row { grid-template-columns: minmax(0,1fr) auto; }
+  .cl-row .def { grid-column: 1 / -1; grid-row: 2; }
 }
 
 table.preview { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
@@ -167,3 +165,5 @@ dialog { border: 1px solid var(--border); border-radius: 16px; background: var(-
   width: min(520px, calc(100vw - 32px)); padding: 20px; box-shadow: 0 20px 60px rgba(15,30,54,.15); }
 dialog::backdrop { background: rgba(15,30,54,.3); }
 dialog textarea { min-height: 90px; font-family: inherit; font-size: 15px; }
+
+.setcard .dist { margin-top: 10px; }

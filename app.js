@@ -11,13 +11,22 @@ const fmt = (n) => n.toLocaleString();
 const pct = (s) => Math.round(s ?? 0) + '%';
 
 /* ---------- scoring ---------- */
-const TARGET = { right: 100, up: 50, down: 25, left: 0 };
+const TARGET = { right: 100, up: 75, down: 50, left: 0 };
 const LABEL = { right: 'Knew it', up: 'Barely knew', down: "Mostly didn't", left: "Didn't know" };
+const DIRS = ['left', 'down', 'up', 'right'];
+const ARROW = { left: '←', down: '↓', up: '↑', right: '→' };
+// round_history holds the undo stack plus how many times each arrow was pressed this round.
+// (Older rounds stored just the stack as an array.)
+const emptyCounts = () => ({ left: 0, down: 0, up: 0, right: 0 });
+function readHistory(h) {
+  if (Array.isArray(h)) return { stack: h, counts: emptyCounts() };
+  return { stack: h?.stack || [], counts: { ...emptyCounts(), ...(h?.counts || {}) } };
+}
 // First time: jump straight to the target. After that: average with the target.
 export const nextScore = (prev, dir) => (prev == null ? TARGET[dir] : (prev + TARGET[dir]) / 2);
 
 const BUCKETS = [
-  ['unseen', 'New'], ['b0', '0–24%'], ['b1', '25–49%'], ['b2', '50–74%'], ['b3', '75–99%'], ['b4', '100%'],
+  ['unseen', 'Unlearned'], ['b0', '0–24%'], ['b1', '25–49%'], ['b2', '50–74%'], ['b3', '75–99%'], ['b4', '100%'],
 ];
 function bucket(s) {
   if (s == null) return 'unseen';
@@ -30,7 +39,8 @@ function distHTML(scores, legend = false) {
   const counts = Object.fromEntries(BUCKETS.map(([k]) => [k, 0]));
   scores.forEach((s) => counts[bucket(s)]++);
   const n = scores.length || 1;
-  const bar = `<div class="dist">${BUCKETS
+  // bar fills from mastered (left) down to unlearned (right)
+  const bar = `<div class="dist">${[...BUCKETS].reverse()
     .map(([k]) => `<span class="${k}" style="width:${(counts[k] / n) * 100}%"></span>`).join('')}</div>`;
   if (!legend) return bar;
   return bar + `<div class="legend">${BUCKETS.map(([k, l]) => `<span><i class="${k}"></i>${l}: ${fmt(counts[k])}</span>`).join('')}</div>`;
@@ -243,11 +253,14 @@ async function viewImport(setId) {
 }
 
 /* ---------- set page ---------- */
-async function startRound(set, cards, threshold, doShuffle) {
-  const pool = cards.filter((c) => (c.score ?? 0) <= threshold).map((c) => c.id);
+const includeNew = (setId) => localStorage.getItem(`includeNew-${setId}`) !== '0';
+const inRound = (c, threshold, withNew) => (c.score == null ? withNew : c.score <= threshold);
+
+async function startRound(set, cards, threshold, doShuffle, withNew = true) {
+  const pool = cards.filter((c) => inRound(c, threshold, withNew)).map((c) => c.id);
   if (!pool.length) return false;
   if (doShuffle) shuffle(pool);
-  await db.updateSet(set.id, { round_threshold: threshold, round_order: pool, round_index: 0, round_history: [] });
+  await db.updateSet(set.id, { round_threshold: threshold, round_order: pool, round_index: 0, round_history: { stack: [], counts: emptyCounts() } });
   location.hash = `#/study/${set.id}`;
   return true;
 }
@@ -258,7 +271,8 @@ async function viewSet(id) {
   const n = set.round_order?.length || 0;
   const active = n && set.round_index < n;
   let threshold = set.round_threshold ?? 100;
-  const countAt = (t) => cards.filter((c) => (c.score ?? 0) <= t).length;
+  let withNew = includeNew(set.id);
+  const countAt = (t) => cards.filter((c) => inRound(c, t, withNew)).length;
 
   app.innerHTML = `
     <a href="#/" class="small">‹ Your sets</a>
@@ -288,16 +302,18 @@ async function viewSet(id) {
   rc.innerHTML = `
     <div class="row between"><strong>Study cards at or below <span id="tv">${threshold}</span>%</strong><span class="small muted" id="tc"></span></div>
     <input type="range" id="t" min="0" max="100" step="5" value="${threshold}">
+    <label class="check"><input type="checkbox" id="nw" ${withNew ? 'checked' : ''}> Include unlearned cards</label>
     <div class="row between"><label class="check"><input type="checkbox" id="sh" checked> Shuffle</label>
       <button class="primary" id="start">Start flashcards</button></div>
     <p id="rmsg" class="err" hidden></p>`;
   const upd = () => { $('#tv').textContent = threshold; $('#tc').textContent = `${fmt(countAt(threshold))} cards`; };
   upd();
   $('#t').oninput = (e) => { threshold = Number(e.target.value); upd(); };
+  $('#nw').onchange = (e) => { withNew = e.target.checked; localStorage.setItem(`includeNew-${set.id}`, withNew ? '1' : '0'); upd(); };
   $('#start').onclick = async () => {
     if (active && !confirm('Start a new round? Your place in the current round will be lost (scores are kept).')) return;
-    if (!(await startRound(set, cards, threshold, $('#sh').checked))) {
-      $('#rmsg').hidden = false; $('#rmsg').textContent = 'No cards at or below that score.';
+    if (!(await startRound(set, cards, threshold, $('#sh').checked, withNew))) {
+      $('#rmsg').hidden = false; $('#rmsg').textContent = 'No cards match. Raise the score or include unlearned cards.';
     }
   };
 
@@ -312,8 +328,8 @@ async function viewSet(id) {
     $('#list').innerHTML = list.map((c) => `
       <div class="cl-row" data-id="${c.id}">
         <div class="term">${esc(c.term)}</div><div class="def">${esc(c.definition)}</div>
-        <span class="pill"><span class="dot ${bucket(c.score)}"></span>${c.score == null ? 'New' : pct(c.score)}</span>
-        <div class="acts"><button data-a="edit" title="Edit">Edit</button><button data-a="reset" title="Reset to 0%">Reset</button><button data-a="del" title="Delete">✕</button></div>
+        <span class="pill"><span class="dot ${bucket(c.score)}"></span>${c.score == null ? 'Unlearned' : pct(c.score)}</span>
+        <div class="acts"><button data-a="edit" title="Edit">Edit</button><button data-a="reset" title="Reset to unlearned">Reset</button><button data-a="del" title="Delete">✕</button></div>
       </div>`).join('') || '<p class="muted small pad">No cards match.</p>';
   };
   renderList();
@@ -351,7 +367,7 @@ async function viewSet(id) {
   // more menu
   $('#more').onclick = () => openDialog(`<div class="stack"><h2>${esc(set.name)}</h2>
       <button id="ren">Rename set</button>
-      <button id="rst">Reset all scores to 0%</button>
+      <button id="rst">Reset all cards to unlearned</button>
       <button id="del" class="danger">Delete set</button>
       <button id="cls">Close</button></div>`, (d) => {
     $('#cls', d).onclick = () => d.close();
@@ -362,7 +378,7 @@ async function viewSet(id) {
       d.close(); route();
     };
     $('#rst', d).onclick = async () => {
-      if (!confirm(`Reset all ${fmt(cards.length)} cards back to 0% (new)?`)) return;
+      if (!confirm(`Reset all ${fmt(cards.length)} cards back to unlearned?`)) return;
       await db.resetScores(set.id);
       d.close(); route();
     };
@@ -375,13 +391,15 @@ async function viewSet(id) {
 }
 
 /* ---------- study ---------- */
+const showResults = () => localStorage.getItem('showResults') !== '0';
+
 async function viewStudy(id) {
   const [set, cards] = await Promise.all([db.getSet(id), db.getCards(id)]);
   if (!set || !set.round_order) { location.hash = `#/set/${id}`; return; }
   const S = {
     set, byId: new Map(cards.map((c) => [c.id, c])), order: set.round_order,
-    index: Math.min(set.round_index, set.round_order.length), history: set.round_history || [],
-    flipped: false, front: set.front,
+    index: Math.min(set.round_index, set.round_order.length), history: readHistory(set.round_history),
+    flipped: false, deg: 0, front: set.front,
   };
   document.body.classList.add('studying');
   app.innerHTML = `
@@ -391,40 +409,45 @@ async function viewStudy(id) {
       <div class="right"><button id="shuf">Shuffle</button><button class="icon" id="gear" aria-label="Settings" style="font-size:18px;line-height:1;padding:6px 10px">⚙︎</button></div>
     </div>
     <div class="progbar"><div id="pb"></div></div>
+    <div class="tally" id="tally"></div>
     <div class="stage" id="stage"></div>
     <div class="study-bottom">
       <button id="undo">↶ Undo</button>
       <div class="keys"><span class="kb"><kbd>→</kbd>knew <kbd>↑</kbd>barely <kbd>↓</kbd>mostly not <kbd>←</kbd>didn't <kbd>space</kbd>flip</span>
         <span class="touch">Tap to flip · swipe → ↑ ↓ ←</span></div>
     </div>
-    <div class="flash" id="flash"></div>
-    <div class="delta" id="delta"></div>`;
+    <div class="flash" id="flash"></div>`;
   const stage = $('#stage');
 
   // skip cards deleted since the round started
   const skipMissing = () => { while (S.index < S.order.length && !S.byId.has(S.order[S.index])) S.index++; };
 
   let flashTimer;
-  const flash = (text, cls) => {
+  const flash = (text) => {
     const f = $('#flash');
-    f.textContent = text; f.className = `flash show ${cls}`;
+    f.textContent = text; f.className = 'flash show';
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => f.classList.remove('show'), 700);
+    flashTimer = setTimeout(() => f.classList.remove('show'), 800);
   };
-  // Quick preview of how the score moved: old → new, with up / down / same.
-  let deltaTimer;
-  const showDelta = (label, prev, next) => {
-    const el = $('#delta');
-    const before = Math.round(prev ?? 0), after = Math.round(next ?? 0);
-    const kind = prev == null && next != null ? 'up' : after > before ? 'up' : after < before ? 'down' : 'same';
-    const arrow = { up: '↑', down: '↓', same: '=' }[kind];
-    el.className = `delta ${kind}`;
-    el.innerHTML = `<div class="delta-label">${esc(label)}</div>
-      <div class="delta-nums"><span class="from">${prev == null ? 'New' : before + '%'}</span><span class="arrow">${arrow}</span><span class="to">${after}%</span></div>`;
-    void el.offsetWidth;
-    el.classList.add('show');
-    clearTimeout(deltaTimer);
-    deltaTimer = setTimeout(() => el.classList.remove('show'), 900);
+
+  // Tiles: how many times each arrow was pressed this round (not the cards' scores).
+  function renderTally(bump) {
+    $('#tally').innerHTML = DIRS.map((d) => `
+      <div class="tile t-${d} ${d === bump ? 'bump' : ''}">
+        <span class="t-n">${fmt(S.history.counts[d])}</span>
+        <span class="t-l">${ARROW[d]} ${TARGET[d]}%</span>
+      </div>`).join('');
+  }
+
+  const fontSize = (text, isTerm) => (text.length > 400 ? 15 : text.length > 200 ? 17 : text.length > 80 ? 20 : isTerm ? 32 : 24);
+  const faceHTML = (label, text, isTerm) =>
+    `<div class="side">${label}</div><div class="text" style="font-size:${fontSize(text, isTerm)}px">${esc(text)}</div>`;
+  const setRotation = (animate) => {
+    const card = $('#card');
+    if (!card) return;
+    if (!animate) card.style.transition = 'none';
+    card.style.transform = `rotateY(${S.deg}deg)`;
+    if (!animate) { void card.offsetWidth; card.style.transition = ''; }
   };
 
   function render(enter = false) {
@@ -436,30 +459,61 @@ async function viewStudy(id) {
     $('#pb').style.width = `${(S.index / n) * 100}%`;
     if (S.index >= n) {
       const scores = S.order.filter((i) => S.byId.has(i)).map((i) => S.byId.get(i).score);
-      stage.innerHTML = `<div class="card" style="cursor:default;justify-content:center;align-items:center;text-align:center;gap:14px">
+      stage.innerHTML = `<div class="card summary">
         <h1>Round complete</h1><p class="muted" style="margin:0">${fmt(scores.length)} cards studied</p>
         <div style="width:100%;max-width:420px">${distHTML(scores, true)}</div>
         <div class="row" style="justify-content:center"><a class="btn" href="#/set/${id}">Back to set</a>
         <button class="primary" id="again">New round (≤ ${S.set.round_threshold}%)</button></div></div>`;
       $('#again').onclick = async () => {
-        if (!(await startRound(S.set, [...S.byId.values()], S.set.round_threshold, true))) flash('No cards left at that score', 'd-info');
+        if (!(await startRound(S.set, [...S.byId.values()], S.set.round_threshold, true, includeNew(S.set.id)))) flash('No cards left at that score');
         else route();
       };
       return;
     }
     const c = S.byId.get(S.order[S.index]);
-    const frontIsTerm = S.front === 'term';
-    const showTerm = frontIsTerm !== S.flipped;
-    const text = showTerm ? c.term : c.definition;
-    const size = text.length > 400 ? 15 : text.length > 200 ? 17 : text.length > 80 ? 20 : showTerm ? 30 : 24;
-    stage.innerHTML = `<div class="card ${S.flipped ? 'back' : ''} ${enter ? 'enter' : ''}" id="card">
-      <div class="side">${showTerm ? 'Term' : 'Definition'}</div>
-      <div class="text" style="font-size:${size}px">${esc(text)}</div></div>`;
+    const termFirst = S.front === 'term';
+    S.deg = S.flipped ? 180 : 0;
+    stage.innerHTML = `<div class="scene ${enter ? 'enter' : ''}" id="scene"><div class="card3d" id="card">
+      <div class="face front">${termFirst ? faceHTML('Term', c.term, true) : faceHTML('Definition', c.definition, false)}</div>
+      <div class="face back">${termFirst ? faceHTML('Definition', c.definition, false) : faceHTML('Term', c.term, true)}</div>
+    </div></div>`;
+    setRotation(false);
+  }
+  renderTally();
+
+  // The answer animation: flip to a full-card result, then slide away. Any input skips it.
+  let anim = null;
+  const finishAnim = () => {
+    if (!anim) return false;
+    anim.forEach(clearTimeout);
+    anim = null;
+    render(true);
+    return true;
+  };
+
+  function flip() {
+    if (finishAnim() || S.index >= S.order.length) return;
+    S.flipped = !S.flipped;
+    S.deg += 180;
+    setRotation(true);
   }
 
-  const flip = () => { if (S.index < S.order.length) { S.flipped = !S.flipped; render(); } };
+  function resultHTML(dir, prev, next) {
+    // an unlearned card is treated as if it started at 100%, so anything short of "knew it" reads as a drop
+    const before = Math.round(prev ?? 100), after = Math.round(next);
+    const kind = after > before ? 'up' : after < before ? 'down' : 'same';
+    const arrow = { up: '↑', down: '↓', same: '→' }[kind];
+    return [kind, `
+      <div class="side">${LABEL[dir]}</div>
+      <div class="r-body">
+        <div class="r-score">${after}%</div>
+        <div class="r-change">${arrow} from ${prev == null ? 'Unlearned' : before + '%'}</div>
+        <div class="r-bar"><div style="width:${after}%"></div></div>
+      </div>`];
+  }
 
   function answer(dir) {
+    finishAnim();
     skipMissing();
     if (S.index >= S.order.length) return;
     const cardId = S.order[S.index];
@@ -467,47 +521,72 @@ async function viewStudy(id) {
     const prev = c.score ?? null;
     const next = nextScore(prev, dir);
     c.score = next;
-    S.history.push([cardId, prev]);
-    if (S.history.length > 500) S.history.shift();
+    S.history.stack.push([cardId, prev, dir]);
+    if (S.history.stack.length > 500) S.history.stack.shift();
+    S.history.counts[dir]++;
+    renderTally(dir);
     S.index++;
     S.flipped = false;
-    const idx = S.index, hist = S.history.slice();
+    const idx = S.index, hist = structuredClone(S.history);
     save(() => db.answer(id, cardId, next, idx, hist));
-    showDelta(LABEL[dir], prev, next);
-    render(true);
+
+    const card = $('#card'), scene = $('#scene');
+    if (!showResults() || !card) {
+      flash(`${LABEL[dir]} · ${pct(next)}`);
+      render(true);
+      return;
+    }
+    // put the result on whichever face is hidden, then rotate to it
+    const hidden = (S.deg / 180) % 2 === 0 ? 'back' : 'front';
+    const face = $(`.face.${hidden}`, card);
+    const [kind, html] = resultHTML(dir, prev, next);
+    face.className = `face ${hidden} result r-${kind}`;
+    face.innerHTML = html;
+    S.deg += 180;
+    setRotation(true);
+    anim = [
+      setTimeout(() => scene.classList.add(`fly-${dir}`), 700),
+      setTimeout(() => { anim = null; render(true); }, 900),
+    ];
   }
 
   function undo() {
-    const h = S.history.pop();
-    if (!h) { flash('Nothing to undo', 'd-info'); return; }
-    const [cardId, prev] = h;
+    finishAnim();
+    const h = S.history.stack.pop();
+    if (!h) { flash('Nothing to undo'); return; }
+    const [cardId, prev, dir] = h;
+    if (dir && S.history.counts[dir] > 0) S.history.counts[dir]--;
+    renderTally();
     const c = S.byId.get(cardId);
     if (c) c.score = prev;
     const pos = S.index > 0 ? S.order.lastIndexOf(cardId, S.index - 1) : -1;
     S.index = pos >= 0 ? pos : Math.max(0, S.index - 1);
     S.flipped = false;
-    const idx = S.index, hist = S.history.slice();
+    const idx = S.index, hist = structuredClone(S.history);
     save(() => db.answer(id, cardId, prev, idx, hist));
-    flash(`Undone · card back to ${prev == null ? 'new' : pct(prev)}`, 'd-info');
+    flash(`Undone · back to ${prev == null ? 'Unlearned' : pct(prev)}`);
     render(true);
   }
 
   function reshuffle() {
+    finishAnim();
     const done = S.order.slice(0, S.index), rest = shuffle(S.order.slice(S.index));
     S.order = done.concat(rest);
     S.set.round_order = S.order;
     S.flipped = false;
     const order = S.order.slice();
     save(() => db.updateSet(id, { round_order: order }));
-    flash(`Shuffled ${fmt(rest.length)} remaining cards`, 'd-info');
+    flash(`Shuffled ${fmt(rest.length)} remaining cards`);
     render(true);
   }
 
   function settings() {
+    finishAnim();
     openDialog(`<div class="stack"><h2>Settings</h2>
       <label class="check"><input type="checkbox" id="defFirst" ${S.front === 'definition' ? 'checked' : ''}> Show definition first</label>
-      <p class="small muted">Keys: → knew it (100%), ↑ barely knew (50%), ↓ mostly didn't (25%), ← didn't know (0%).
-        A new card jumps straight to that score; after that, the new score is the average of the old score and that number.
+      <label class="check"><input type="checkbox" id="showRes" ${showResults() ? 'checked' : ''}> Show the score after each card</label>
+      <p class="small muted">Keys: → knew it (100%), ↑ barely knew (75%), ↓ mostly didn't (50%), ← didn't know (0%).
+        An unlearned card jumps straight to that score; after that, the new score is the average of the old score and that number.
         Space or tap flips. Z or Backspace undoes. On a phone, swipe in the same directions.</p>
       <button id="cls">Done</button></div>`, (d) => {
       $('#defFirst', d).onchange = (e) => {
@@ -517,6 +596,7 @@ async function viewStudy(id) {
         S.flipped = false;
         render();
       };
+      $('#showRes', d).onchange = (e) => localStorage.setItem('showResults', e.target.checked ? '1' : '0');
       $('#cls', d).onclick = () => d.close();
     });
   }
@@ -531,40 +611,38 @@ async function viewStudy(id) {
     let handled = true;
     if (dirs[e.key]) { if (!e.repeat) answer(dirs[e.key]); }
     else if (e.key === ' ') { if (!e.repeat) flip(); }
-    else if (e.key === 'Backspace' || (e.key.toLowerCase() === 'z' && !e.altKey)) undo();
+    else if (e.key === 'Backspace' || (e.key.toLowerCase() === 'z' && !e.altKey && !e.metaKey && !e.ctrlKey) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z')) undo();
     else handled = false;
     if (handled) { e.preventDefault(); document.activeElement?.blur?.(); }
   };
 
-  // Touch / mouse: tap flips, swipe answers.
+  // Touch / mouse: tap flips, swipe answers. Dragging moves the whole card.
   let start = null;
   stage.addEventListener('pointerdown', (e) => {
-    const card = $('#card');
-    if (!card || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    start = { x: e.clientX, y: e.clientY, card };
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('button, a')) return;
+    if (finishAnim()) return;
+    const scene = $('#scene');
+    if (!scene) return;
+    start = { x: e.clientX, y: e.clientY, scene };
     stage.setPointerCapture(e.pointerId);
-    card.style.transition = 'none';
+    scene.style.transition = 'none';
   });
   stage.addEventListener('pointermove', (e) => {
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    start.card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 25}deg)`;
+    start.scene.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 25}deg)`;
   });
   const end = (e, cancelled) => {
     if (!start) return;
-    const { card } = start;
+    const { scene } = start;
     const dx = e.clientX - start.x, dy = e.clientY - start.y, dist = Math.max(Math.abs(dx), Math.abs(dy));
     start = null;
-    card.style.transition = '';
-    if (cancelled || dist < 60) {
-      card.style.transform = '';
-      if (!cancelled && dist < 10) flip();
-      return;
-    }
-    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-    card.style.transform = `translate(${dx * 3}px, ${dy * 3}px) rotate(${dx / 10}deg)`;
-    card.style.opacity = '0';
-    setTimeout(() => answer(dir), 110);
+    scene.style.transition = '';
+    scene.style.transform = '';
+    if (cancelled || dist < 10) { if (!cancelled) flip(); return; }
+    if (dist < 60) return;
+    answer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
   };
   stage.addEventListener('pointerup', (e) => end(e, false));
   stage.addEventListener('pointercancel', (e) => end(e, true));

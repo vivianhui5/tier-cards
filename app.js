@@ -589,7 +589,7 @@ async function viewStudy(id) {
     if (finishAnim()) return;
     const scene = $('#scene');
     if (!scene) return;
-    start = { x: e.clientX, y: e.clientY, scene };
+    start = { x: e.clientX, y: e.clientY, t: performance.now(), scene };
     stage.setPointerCapture(e.pointerId);
     scene.style.transition = 'none';
   });
@@ -600,13 +600,15 @@ async function viewStudy(id) {
   });
   const end = (e, cancelled) => {
     if (!start) return;
-    const { scene } = start;
+    const { scene, t } = start;
+    const quick = performance.now() - t < 250;
     const dx = e.clientX - start.x, dy = e.clientY - start.y, dist = Math.max(Math.abs(dx), Math.abs(dy));
     start = null;
     scene.style.transition = '';
     scene.style.transform = '';
-    if (cancelled || dist < 10) { if (!cancelled) flip(); return; }
-    if (dist < 60) return;
+    if (cancelled || dist < 8) { if (!cancelled) flip(); return; }
+    // Swipe: a 30px drag, or a quick 12px flick.
+    if (dist < (quick ? 12 : 30)) return;
     answer(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
   };
   stage.addEventListener('pointerup', (e) => end(e, false));

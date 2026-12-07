@@ -455,8 +455,8 @@ async function viewStudy(id) {
   }
 
   function resultHTML(dir, prev, next) {
-    // an unlearned card is treated as if it started at 100%, so anything short of "knew it" reads as a drop
-    const before = Math.round(prev ?? 100), after = Math.round(next);
+    // an unlearned card is treated as if it started at 50%: 75/100 read as a gain, 0 as a drop
+    const before = Math.round(prev ?? 50), after = Math.round(next);
     const kind = after > before ? 'up' : after < before ? 'down' : 'same';
     const arrow = { up: '↑', down: '↓', same: '→' }[kind];
     return [kind, `

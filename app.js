@@ -1,5 +1,7 @@
 import * as db from './db.js';
 
+await db.init(); // load Supabase before any route can run
+
 const app = document.getElementById('app');
 const dlg = document.getElementById('dlg');
 const syncEl = document.getElementById('sync');
@@ -571,5 +573,4 @@ async function viewStudy(id) {
 }
 
 /* ---------- boot ---------- */
-await db.init();
 route();

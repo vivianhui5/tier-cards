@@ -88,7 +88,11 @@ body.studying { overflow: hidden; background: var(--bg); }
 body.studying main { max-width: 900px; height: 100dvh; display: flex; flex-direction: column;
   padding-bottom: max(14px, env(safe-area-inset-bottom)); }
 .study-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
-.study-top .right { justify-self: end; display: flex; gap: 6px; }
+.study-top .right { justify-self: end; display: flex; gap: 8px; }
+.study-top .btn, .study-top button, .study-bottom button { background: #f3f4f6; border-color: transparent;
+  border-radius: 999px; padding: 0 18px; height: 40px; font-size: 15px; justify-content: center; }
+.study-top .btn:hover, .study-top button:hover, .study-bottom button:hover { background: #e9ebef; border-color: transparent; }
+.study-top #gear { width: 40px; padding: 0; font-size: 18px; }
 .prog { font-variant-numeric: tabular-nums; font-weight: 500; text-align: center; }
 .prog small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
 .progbar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 12px; overflow: hidden; }

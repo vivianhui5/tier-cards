@@ -373,7 +373,7 @@ async function viewStudy(id) {
     <div class="study-top">
       <a class="btn" href="#/set/${id}" style="justify-self:start">‹ Set</a>
       <div class="prog" id="prog"></div>
-      <div class="right"><button id="shuf">Shuffle</button><button class="icon" id="gear" aria-label="Settings" style="font-size:18px;line-height:1;padding:6px 10px">⚙︎</button></div>
+      <div class="right"><button id="shuf">Shuffle</button><button id="gear" aria-label="Settings">⚙︎</button></div>
     </div>
     <div class="progbar"><div id="pb"></div></div>
     <div class="tally" id="tally"></div>

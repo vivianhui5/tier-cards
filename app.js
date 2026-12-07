@@ -248,13 +248,13 @@ async function viewImport(setId) {
 }
 
 /* ---------- set page ---------- */
-const includeNew = (setId) => localStorage.getItem(`includeNew-${setId}`) !== '0';
-const inRound = (c, threshold, withNew) => (c.score == null ? withNew : c.score <= threshold);
+// For picking a round, unlearned cards count as 0%. Rounds are always shuffled.
+const inRound = (c, threshold) => (c.score ?? 0) <= threshold;
 
-async function startRound(set, cards, threshold, doShuffle, withNew = true) {
-  const pool = cards.filter((c) => inRound(c, threshold, withNew)).map((c) => c.id);
+async function startRound(set, cards, threshold) {
+  const pool = cards.filter((c) => inRound(c, threshold)).map((c) => c.id);
   if (!pool.length) return false;
-  if (doShuffle) shuffle(pool);
+  shuffle(pool);
   await db.updateSet(set.id, { round_threshold: threshold, round_order: pool, round_index: 0, round_history: { stack: [], counts: emptyCounts() } });
   location.hash = `#/study/${set.id}`;
   return true;
@@ -266,8 +266,7 @@ async function viewSet(id) {
   const n = set.round_order?.length || 0;
   const active = n && set.round_index < n;
   let threshold = set.round_threshold ?? 100;
-  let withNew = includeNew(set.id);
-  const countAt = (t) => cards.filter((c) => inRound(c, t, withNew)).length;
+  const countAt = (t) => cards.filter((c) => inRound(c, t)).length;
 
   const learned = cards.length ? Math.round(cards.reduce((a, c) => a + (c.score ?? 0), 0) / cards.length) : 0;
   app.innerHTML = `
@@ -294,17 +293,14 @@ async function viewSet(id) {
   rc.innerHTML = `
     <div class="row between"><span>Up to <strong><span id="tv">${threshold}</span>%</strong></span><span class="small muted num" id="tc"></span></div>
     <input type="range" id="t" min="0" max="100" step="5" value="${threshold}">
-    <div class="row between"><div class="row" style="gap:14px"><label class="check"><input type="checkbox" id="nw" ${withNew ? 'checked' : ''}> Unlearned</label>
-      <label class="check"><input type="checkbox" id="sh" checked> Shuffle</label></div>
-      <button class="primary" id="start">Start</button></div>
+    <button class="primary wide" id="start">Start</button>
     <p id="rmsg" class="err" hidden></p>`;
-  const upd = () => { $('#tv').textContent = threshold; $('#tc').textContent = fmt(countAt(threshold)); };
+  const upd = () => { $('#tv').textContent = threshold; $('#tc').textContent = `${fmt(countAt(threshold))} / ${fmt(cards.length)} cards`; };
   upd();
   $('#t').oninput = (e) => { threshold = Number(e.target.value); upd(); };
-  $('#nw').onchange = (e) => { withNew = e.target.checked; localStorage.setItem(`includeNew-${set.id}`, withNew ? '1' : '0'); upd(); };
   $('#start').onclick = async () => {
     if (active && !confirm('Replace the current round?')) return;
-    if (!(await startRound(set, cards, threshold, $('#sh').checked, withNew))) {
+    if (!(await startRound(set, cards, threshold))) {
       $('#rmsg').hidden = false; $('#rmsg').textContent = 'No cards match.';
     }
   };
@@ -424,7 +420,7 @@ async function viewStudy(id) {
         <div class="row" style="justify-content:center"><a class="btn" href="#/set/${id}">Back</a>
         <button class="primary" id="again">Again</button></div></div>`;
       $('#again').onclick = async () => {
-        if (!(await startRound(S.set, [...S.byId.values()], S.set.round_threshold, true, includeNew(S.set.id)))) flash('No cards match');
+        if (!(await startRound(S.set, [...S.byId.values()], S.set.round_threshold))) flash('No cards match');
         else route();
       };
       return;

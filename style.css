@@ -39,7 +39,7 @@ button.primary, .btn.primary { background: var(--blue); color: #fff; border-colo
 button.primary:hover, .btn.primary:hover { background: var(--blue-dark); }
 button.danger { color: var(--danger); }
 button.icon { padding: 7px 10px; }
-.btn.wide { width: 100%; justify-content: center; padding: 11px; font-size: 15px; }
+button.wide, .btn.wide { width: 100%; justify-content: center; padding: 11px; font-size: 15px; }
 input[type=text], input[type=email], input[type=password], input[type=search], textarea, select {
   font: inherit; font-size: 16px; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 12px; width: 100%; outline: none;
@@ -76,7 +76,10 @@ label.check { display: inline-flex; gap: 6px; align-items: center; font-size: 14
 .cl-row .def { grid-column: 2 / -1; color: var(--muted); font-size: 14px; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .listbar { display: flex; gap: 8px; margin-top: 28px; }
 .listbar input { flex: 1; background: #f6f7f9; border-color: transparent; font-size: 15px; padding: 8px 12px; }
-.listbar select { width: auto; border-color: transparent; background: transparent; color: var(--muted); font-size: 14px; padding: 8px 4px; }
+.listbar select { width: auto; -webkit-appearance: none; appearance: none; background: #f6f7f9
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+  border-color: transparent; color: var(--text); font-size: 15px; padding: 8px 32px 8px 12px; cursor: pointer; }
+.listbar input:focus, .listbar select:focus { background-color: #fff; }
 button.link { display: block; margin: 10px auto 0; border: 0; background: none; color: var(--blue); font-size: 14px; padding: 4px 8px; }
 button.link:hover { background: none; text-decoration: underline; }
 button.ghost { border-color: transparent; background: none; color: var(--muted); }

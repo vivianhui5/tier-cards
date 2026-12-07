@@ -248,6 +248,10 @@ async function viewImport(setId) {
 }
 
 /* ---------- set page ---------- */
+const SORTS = [['pos', 'Order'], ['low', 'Lowest'], ['high', 'Highest'], ['az', 'A–Z']];
+// Listeners added with this signal are removed when the next page renders.
+let pageCtl = null;
+const pageAbort = () => { pageCtl?.abort(); pageCtl = new AbortController(); return pageCtl.signal; };
 // For picking a round, unlearned cards count as 0%. Rounds are always shuffled.
 const inRound = (c, threshold) => (c.score ?? 0) <= threshold;
 
@@ -266,6 +270,7 @@ async function viewSet(id) {
   const n = set.round_order?.length || 0;
   const active = n && set.round_index < n;
   let threshold = set.round_threshold ?? 100;
+  let sortBy = 'pos';
   const countAt = (t) => cards.filter((c) => inRound(c, t)).length;
 
   const learned = cards.length ? Math.round(cards.reduce((a, c) => a + (c.score ?? 0), 0) / cards.length) : 0;
@@ -282,8 +287,8 @@ async function viewSet(id) {
 
     <div class="listbar">
       <input type="search" id="q" placeholder="Search ${fmt(cards.length)} cards">
-      <select id="sort"><option value="pos">Order</option><option value="low">Lowest</option>
-        <option value="high">Highest</option><option value="az">A–Z</option></select>
+      <div class="menu-wrap"><button id="sort" class="sel" aria-haspopup="true">Order</button>
+        <div class="menu" id="sortmenu" hidden>${SORTS.map(([v, l]) => `<button data-v="${v}">${l}</button>`).join('')}</div></div>
     </div>
     <div class="cardlist" id="list"></div>`;
   if (active) $('#nr').onclick = () => { $('#rc').hidden = !$('#rc').hidden; };
@@ -309,7 +314,7 @@ async function viewSet(id) {
   const renderList = () => {
     const q = $('#q').value.trim().toLowerCase();
     let list = q ? cards.filter((c) => (c.term + '\n' + c.definition).toLowerCase().includes(q)) : [...cards];
-    const sort = $('#sort').value;
+    const sort = sortBy;
     if (sort === 'low') list.sort((a, b) => (a.score ?? -1) - (b.score ?? -1));
     if (sort === 'high') list.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
     if (sort === 'az') list.sort((a, b) => a.term.localeCompare(b.term));
@@ -324,7 +329,16 @@ async function viewSet(id) {
   $('#list').onclick = (e) => { const r = e.target.closest('.cl-row'); if (r) $('.def', r).hidden = !$('.def', r).hidden; };
   renderList();
   $('#q').oninput = renderList;
-  $('#sort').onchange = renderList;
+  // custom sort menu (native select menus can't be styled)
+  const menu = $('#sortmenu');
+  const paintMenu = () => menu.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === sortBy));
+  paintMenu();
+  $('#sort').onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+  menu.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    sortBy = b.dataset.v; $('#sort').textContent = b.textContent; menu.hidden = true; paintMenu(); renderList();
+  };
+  document.addEventListener('click', () => { menu.hidden = true; }, { once: false, signal: pageAbort() });
   // more menu
   $('#more').onclick = () => openDialog(`<div class="stack"><h2>${esc(set.name)}</h2>
       <a class="btn" href="#/add/${set.id}" id="add">Add cards</a>

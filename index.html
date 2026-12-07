@@ -11,12 +11,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap">
   <title>Flashcards</title>
-  <link rel="stylesheet" href="style.css">
+  <script>
+    // Always fetch the newest files (GitHub Pages otherwise caches them for 10 minutes).
+    window.V = Date.now();
+    document.write('<link rel="stylesheet" href="style.css?v=' + window.V + '">');
+  </script>
 </head>
 <body>
   <main id="app"><p class="muted pad">Loading…</p></main>
   <div id="sync" hidden></div>
   <dialog id="dlg"></dialog>
-  <script type="module" src="app.js"></script>
+  <script type="module">import(`./app.js?v=${window.V}`);</script>
 </body>
 </html>

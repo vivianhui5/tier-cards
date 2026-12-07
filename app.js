@@ -1,4 +1,4 @@
-import * as db from './db.js';
+const db = await import(`./db.js?v=${window.V ?? ''}`);
 
 await db.init(); // load Supabase before any route can run
 

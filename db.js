@@ -1,5 +1,5 @@
 // Data layer: Supabase when configured, otherwise a localStorage demo store with the same API.
-import { SUPABASE_URL, SUPABASE_ANON_KEY, OWNER_EMAIL } from './config.js';
+const { SUPABASE_URL, SUPABASE_ANON_KEY, OWNER_EMAIL } = await import(`./config.js?v=${window.V ?? ''}`);
 
 // ?demo in the URL runs on browser-only sample data (handy for testing without signing in)
 export const demo = !SUPABASE_URL || new URLSearchParams(location.search).has('demo');

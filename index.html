@@ -18,7 +18,7 @@
   </script>
 </head>
 <body>
-  <main id="app"><p class="muted pad">Loading…</p></main>
+  <main id="app"><div class="loading" aria-label="Loading"><span></span></div></main>
   <div id="sync" hidden></div>
   <dialog id="dlg"></dialog>
   <script type="module">import(`./app.js?v=${window.V}`);</script>

@@ -85,9 +85,15 @@ dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 let keyHandler = null;
 document.addEventListener('keydown', (e) => keyHandler?.(e));
 
-async function route() {
+// Spinner shown while a page's data loads (fades in only if loading takes a moment).
+const LOADING = '<div class="loading" aria-label="Loading"><span></span></div>';
+// silent = refresh in place (returning to the tab) without blanking the page first.
+async function route(silent) {
   keyHandler = null;
-  document.body.classList.remove('studying');
+  if (silent !== true) {
+    document.body.classList.remove('studying');
+    app.innerHTML = LOADING;
+  }
   try {
     const user = await db.currentUser();
     if (!user) return viewLogin();
@@ -108,7 +114,7 @@ addEventListener('hashchange', route);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
-  else if (Date.now() - hiddenAt > 3000 && pending === 0 && !dlg.open && !$('textarea, input:focus')) route();
+  else if (Date.now() - hiddenAt > 3000 && pending === 0 && !dlg.open && !$('textarea, input:focus')) route(true);
 });
 
 /* ---------- login ---------- */

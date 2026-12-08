@@ -184,3 +184,9 @@ dialog::backdrop { background: rgba(15,30,54,.3); }
 dialog textarea { min-height: 90px; font-family: inherit; font-size: 15px; }
 
 .setcard .dist { margin-top: 10px; }
+
+/* page loading spinner: invisible for quick loads, fades in after a beat */
+.loading { min-height: 70vh; display: flex; align-items: center; justify-content: center; animation: fadein .2s .3s both; }
+.loading span { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid var(--border); border-top-color: var(--blue); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fadein { from { opacity: 0; } }

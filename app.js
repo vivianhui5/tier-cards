@@ -120,35 +120,26 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- login ---------- */
 function viewLogin() {
   app.innerHTML = `
-    <div class="stack" style="max-width:320px;margin:18vh auto 0;text-align:center">
+    <div class="stack" style="max-width:320px;margin:16vh auto 0;text-align:center">
       <h1>Flashcards</h1>
       <form id="f" class="stack">
-        <input type="password" name="pw" placeholder="Password" autocomplete="current-password" minlength="6" required autofocus>
-        <button class="primary" type="submit" style="width:100%;justify-content:center">Unlock</button>
-        <p id="msg" class="small" style="min-height:1.5em"></p>
+        <input type="text" name="user" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required autofocus>
+        <input type="password" name="pw" placeholder="Password" autocomplete="current-password" required>
+        <button class="primary" type="submit" style="width:100%;justify-content:center">Sign in</button>
+        <p id="msg" class="small" style="min-height:1.5em;margin:0"></p>
       </form>
-      <button type="button" id="setup" class="small" style="border:none;color:var(--muted);background:none" hidden>First time here? Set this as the password</button>
+      <p class="small muted">New here? Pick any username.<br>Ask the owner for the password.</p>
     </div>`;
   const f = $('#f'), msg = $('#msg');
   f.onsubmit = async (e) => {
     e.preventDefault();
-    msg.className = 'small muted'; msg.textContent = 'Unlocking…';
-    try { await db.signIn(f.pw.value); route(); }
+    const u = db.cleanName(f.user.value);
+    if (!db.validName(u)) { msg.className = 'err'; msg.textContent = 'Use letters, numbers, . _ or - only.'; return; }
+    msg.className = 'small muted'; msg.textContent = 'Signing in…';
+    try { await db.signIn(u, f.pw.value); route(); }
     catch (err) {
       msg.className = 'err';
-      msg.textContent = /invalid login/i.test(err.message) ? 'Wrong password.' : err.message;
-      $('#setup').hidden = false;
-    }
-  };
-  $('#setup').onclick = async () => {
-    if (!f.reportValidity()) return;
-    try {
-      const r = await db.signUp(f.pw.value);
-      if (r.session) route();
-      else { msg.className = 'err'; msg.textContent = 'Account created but needs email confirmation. Turn off "Confirm email" in Supabase.'; }
-    } catch (err) {
-      msg.className = 'err';
-      msg.textContent = /already registered|not allowed|disabled/i.test(err.message) ? 'Wrong password.' : err.message;
+      msg.textContent = /invalid login/i.test(err.message) ? 'Wrong password. Ask the owner for it.' : err.message;
     }
   };
 }
@@ -171,7 +162,7 @@ async function viewHome(user) {
         <div class="row between"><span class="setname">${esc(s.name)}</span><span class="small muted num">${fmt(sc.length)}</span></div>
         ${distHTML(sc)}${round}</a>`;
     }).join('') : `<p class="muted pad">No sets yet.</p>`}
-    <p class="small muted" style="margin-top:28px">${db.demo ? '' : '<a href="#" id="out">Lock</a>'}</p>`;
+    <p class="small muted" style="margin-top:28px">${db.demo ? '' : `${esc(db.nameOf(user))} · <a href="#" id="out">Sign out</a>`}</p>`;
   $('#out') && ($('#out').onclick = async (e) => { e.preventDefault(); await db.signOut(); route(); });
 }
 

@@ -45,12 +45,31 @@ export async function currentUser() {
   const { data } = await sb.auth.getSession();
   return data.session?.user ?? null;
 }
-// Password-only login: always the one owner account.
-export async function signIn(password) {
-  ok(await sb.auth.signInWithPassword({ email: OWNER_EMAIL, password }));
-}
-export async function signUp(password) {
-  return ok(await sb.auth.signUp({ email: OWNER_EMAIL, password }));
+/* Username login. Everyone shares one password (the owner's). Each username is its own
+   Supabase user with its own sets, so progress is kept apart. Supabase needs an email, so a
+   username maps to a plus-address on the owner's no-reply address; "vivian" is the owner. */
+export const OWNER = 'vivian';
+export const cleanName = (u) => u.trim().toLowerCase();
+export const validName = (u) => /^[a-z0-9._-]{1,30}$/.test(u);
+const emailFor = (u) => (u === OWNER ? OWNER_EMAIL : OWNER_EMAIL.replace('@', `+${u}@`));
+export const nameOf = (user) => {
+  const m = (user?.email || '').match(/\+([^@]+)@/);
+  return m ? m[1] : OWNER;
+};
+
+// Sign in; a new username is created on first sign-in, once the password checks out.
+export async function signIn(username, password) {
+  const u = cleanName(username);
+  const first = await sb.auth.signInWithPassword({ email: emailFor(u), password });
+  if (!first.error) return;
+  if (u === OWNER || !/invalid login/i.test(first.error.message)) throw first.error;
+  // Unknown username (or wrong password): check the password against the owner account.
+  const check = await sb.auth.signInWithPassword({ email: OWNER_EMAIL, password });
+  if (check.error) throw first.error;
+  await sb.auth.signOut();
+  const made = await sb.auth.signUp({ email: emailFor(u), password });
+  if (made.error) throw /already registered/i.test(made.error.message) ? first.error : made.error;
+  if (!made.data.session) throw new Error('Account made, but Supabase wants email confirmation. Turn off "Confirm email".');
 }
 export async function signOut() {
   if (!demo) await sb.auth.signOut();

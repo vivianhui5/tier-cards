@@ -9,6 +9,7 @@ Live: https://vivianhui5.github.io/tier-cards/
 - Import cards by pasting CSV, or term/definition pairs
 - Undo, shuffle, and sort by score or A–Z
 - Syncs across devices with Supabase, or runs in local demo mode with no setup
+- Sign in with any username to get your own sets and progress. Everyone shares one password: ask the owner for it
 
 ## Stack
 
